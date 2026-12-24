@@ -1,0 +1,8 @@
+import {Rig,relaxed,ARM} from '../../app/web/rig.js'; import fs from 'fs';
+const d=JSON.parse(fs.readFileSync(process.argv[2])), rig=new Rig(d.names,d.joints), arm=o=>({...ARM,...o}), both=(o,t={})=>({...relaxed(),...t,L:arm(o),R:arm(o)});
+const fist={thumb:1,index:1,middle:1,ring:1,pinky:1};
+export const P={rest:relaxed(), drape:both({out:.42,up:-.90,fwd:.0,elbow:.35,twist:-.3}), ref:both({out:.36,up:-.93,elbow:.25,twist:-1.2,thumb:0,index:0,middle:0,ring:0,pinky:0}), up:both({out:.25,up:1,fwd:.1,elbow:.3}), side:both({out:1,up:0,fwd:0,elbow:.0}), fold:both({out:.5,up:-.8,fwd:.2,elbow:2.45,...fist}), fwd:both({out:.05,up:0,fwd:1,elbow:.1}), cross:both({out:-.45,up:-.35,fwd:.85,elbow:1.6}), twist:both({out:.4,up:-.9,elbow:1.3,twist:1.4,...fist},{twist:.7}), lean:both({},{side:.5,bend:.3}), back:both({out:.4,up:-.8,fwd:-.7,elbow:.6}), pron:both({out:.4,up:-.9,elbow:1.3,twist:-1.4})};
+const H=o=>both({out:.15,up:-.35,fwd:.9,elbow:1.2,roll:.0,...o}); Object.assign(P,{h0:H({thumb:0,index:0,middle:0,ring:0,pinky:0}),h1:H({}),h2:H(fist),h3:H({thumb:.7,index:0,middle:1,ring:1,pinky:1}),h4:H({spread:1,thumb:0,index:0,middle:0,ring:0,pinky:0,wristUp:.9}),h5:H({wristUp:-1.1,...fist,index:.5,middle:.5}),h6:H({index:0,middle:0,ring:1,pinky:1,thumb:.9,spread:.9}),h7:H({twist:1.4})});
+const out={}; for(const k in P){ rig.pose(P[k]); out[k]={wrist:rig.spot('wrist.L',rig.arm.L.wr.map((v,i)=>v+rig.arm.L.along[i]*.16)),Q:rig.Q.map(a=>[...a]),T:rig.T.map(a=>[...a])}; } fs.writeFileSync(process.argv[3],JSON.stringify(out));
+
+for(const k in out) if(k[0]=='h') console.log(k,out[k].wrist.map(v=>v.toFixed(2)).join());

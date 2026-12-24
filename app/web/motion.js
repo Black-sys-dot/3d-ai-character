@@ -12,9 +12,13 @@ const ease = t => t * t * t * (t * (t * 6 - 15) + 10);           // zero speed a
 // name: [resting value, frequency in Hz (higher = snappier), damping (1 = no overshoot)]
 const CHANNELS = {
   headYaw: [0, 1.1, .92], headPitch: [0, 1.1, .92], headRoll: [0, .9, .85],      // radians
-  gazeX: [0, 4.5, 1], gazeY: [0, 4.5, 1],                                          // -1..1, eyes lead the head
+  gazeX: [0, 4.5, 1], gazeY: [0, 4.5, 1],                                          // -1..1 in her head: only what a move or action asks of her eyes
+  aimX: [0, 6.5, 1], aimY: [0, 6.5, 1],                                            // radians in the room: the spot she looks at by herself. Her eyes hold it while her head comes after (her.js)
+  turnX: [0, .95, 1], turnY: [0, .95, 1],                                          // the same spot as her head takes it up: later and softer
+  mood: [1, 1.2, 1],                                                               // how much of MOOD shows
+  free: [1, 3, 1],                                                                 // 1 her eyes are her own .. 0 a move leads them
   lids: [.72, 5, 1], lower: [0, 3.5, 1],                                           // 0 closed .. 1 wide
-  brow: [0, 3, .95], frown: [0, 3, 1], smile: [.1, 2.6, 1], mouth: [0, 5, 1], blush: [.4, 1, 1],
+  brow: [0, 3, .95], frown: [0, 3, 1], smile: [.1, 2.6, 1], mouth: [0, 5, 1], puff: [0, 2.2, 1], blush: [.4, 1, 1],
   chest: [0, 1.4, .9], sway: [0, .7, .9], lean: [0, .8, .85], bounce: [0, 2.4, .55],
   armR: [0, 1.5, .85], armL: [0, 1.5, .85], wave: [0, 2, 1],                       // 0 at her side .. 1 raised
   ringSpeed: [0, 1, 1],                                                            // turns per second
@@ -42,33 +46,61 @@ const drift = (t, seed) => (Math.sin(t * .37 + seed) + .6 * Math.sin(t * .83 + s
 
 // Actions are lists of [seconds, pose]: hold each pose until the next. Springs do the in-between.
 export const ACTIONS = {
-  greet: [[0, { armR: 1, wave: 1, smile: .9, brow: .5, headRoll: .12, lids: .85 }], [2.4, { armR: 1, wave: 0, smile: .8 }], [2.8, {}]],
-  pat: [[0, { lids: .12, lower: .5, smile: .8, blush: 1, headPitch: .10, headRoll: .09 }], [1.6, { lids: .55, smile: .7, blush: .9 }], [2.6, {}]],
-  poke: [[0, { lids: 1.05, brow: .8, mouth: .35, lean: -.05, headPitch: -.08 }], [.45, { lids: .45, frown: .8, brow: -.3, smile: -.4, gazeX: 0, ringSpeed: .5 }], [2.2, {}]],
-  annoyed: [[0, { lids: .42, lower: .25, frown: 1, brow: -.4, smile: -.6, ringSpeed: 1.2, headPitch: .06 }], [3.2, {}]],
+  greet: [[0, { brow: .8, lids: .9, smile: .3, headPitch: -.07, gazeX: 0, gazeY: 0 }], [.45, { armR: 1, wave: 1, smile: .55, brow: .5, headRoll: -.08, headPitch: -.05, lids: .80, lower: .2 }], [1.0, { armR: 1, wave: 1, smile: .56, brow: .4, headRoll: -.12, headPitch: .12, lids: .76, lower: .3 }], [1.25, { armR: 1, wave: 1, smile: .56, brow: .3, headRoll: -.12, lids: .74, lower: .3 }], [2.6, { armR: 1, wave: 0, smile: .5, headRoll: -.05, lower: .2 }], [3.4, { smile: .4 }], [4.4, {}]],      // the head-only mode's hi: she notices you, smiles, says hi with a nod
+pat: [[0, { lids: .90, brow: .7, frown: 0, smile: 0, mouth: .12, blush: .7, gazeX: 0, gazeY: .35 }], [.55, { lids: .56, lower: .42, smile: .42, puff: .95, blush: 1, brow: .32, gazeX: 0, gazeY: .05 }], [1.9, { lids: .10, lower: .5, smile: .48, puff: 1, blush: 1, brow: .30, gazeX: 0, gazeY: 0 }], [2.7, { lids: .56, lower: .42, smile: .42, puff: .95, blush: 1, brow: .28, gazeX: 0, gazeY: 0 }], [3.7, {}]],
+  poke: [[0, { lids: 1.05, brow: .8, mouth: .35, lean: -.05, headPitch: -.08 }], [.45, { lids: .72, frown: .65, brow: .1, smile: -.3, puff: 1.2, blush: 1, gazeX: 0, ringSpeed: .5 }], [2.2, {}]],
+  annoyed: [[0, { lids: .92, lower: .15, frown: .85, brow: .35, smile: -.36, puff: 1.45, blush: 1, ringSpeed: 1.2, headPitch: .03, chest: .5 }],      // hmph: a breath in, face away with shut eyes, one peek, away again
+    [.9, { lids: .03, frown: .85, brow: .3, smile: -.36, puff: 1.35, blush: 1, headYaw: .27, headPitch: -.065, headRoll: -.05 }], [2.3, { lids: .74, frown: .62, brow: .45, smile: -.34, puff: 1.25, blush: 1, headYaw: .23, headPitch: -.03, headRoll: -.07, gazeX: -.8 }],
+    [3.6, { lids: .02, frown: .85, smile: -.36, puff: 1.5, blush: 1, headYaw: .32, headPitch: -.08, headRoll: -.03 }], [5.0, { lids: .86, frown: .75, brow: .3, smile: -.32, puff: 1.2, blush: 1, headPitch: .03 }], [5.8, {}]],
   yawn: [[0, { mouth: .9, lids: .1, brow: .6, headPitch: -.16, chest: .8, armL: .55 }], [1.7, { mouth: .2, lids: .3 }], [2.6, { lids: .4 }], [3.6, {}]],
   stretch: [[0, { armR: .9, armL: .9, chest: 1, headPitch: -.18, lids: .15, smile: .3 }], [2.2, { lids: .7, smile: .5 }], [3, {}]],
   lookAround: [[0, { headYaw: .38, gazeX: .8 }], [1.4, { headYaw: -.34, gazeX: -.8 }], [2.9, {}]],
   headTilt: [[0, { headRoll: .16, brow: .3, smile: .35 }], [2, {}]],
 };
-const IDLE = ['lookAround', 'headTilt', 'stretch'];
+// How she looks when nothing else is going on: sulking, not angry. Open eyes that look at you, chin down, round pink cheeks and a small pout; hard V brows, heavy lids and drooping corners of the mouth read as hate: she drops it whenever she does something friendly.
+export const MOOD = { frown: .80, brow: .30, smile: -.34, lids: .93, lower: .16, puff: 1.2, blush: 1, headPitch: .045, headRoll: .095 };
+const CROSS = ['annoyed', 'headTilt'];      // actions that go with it
+const IDLE = ['headTilt'];      // the half-body mode brings its own (moves.js)
+
+const REST = 2.5;
 
 export class Motion {
-  constructor({ random = Math.random } = {}) {
-    this.random = random;
+  // wish(goal): somebody else's wishes for this frame, e.g. a body move that wants her to look at her hand.
+  constructor({ random = Math.random, idle = IDLE, wish = null } = {}) {
+    this.random = random; this.idleActions = idle; this.wish = wish;
     this.t = 0;
     this.s = Object.fromEntries(Object.entries(CHANNELS).map(([k, v]) => [k, new Spring(v)]));
     this.action = null;
-    this.pointer = null;          // -1..1 around her face, or null when it isn't near
+    this.pointer = null;          // where the mouse is, as angles from her eyes (radians, right and up), or null when it rests
+    this.travel = 0; this.watch = 0; this.movedAt = -9; this.keen = 0; this.keenV = 0; this.led = 0; this.was = false; this.spot = [0, 0]; this.nextSpot = 0;      // what she looks at: see attend()
     this.sleepiness = 0;          // 0 awake .. 1 asleep
-    this.saccade = [0, 0]; this.nextSaccade = 1;
     this.blinkAt = 2; this.blinkT = -1; this.doubleBlink = false;
     this.nextIdle = 12;
     this.ring = 0; this.breathPhase = 0;
   }
 
   play(name) { if (ACTIONS[name]) { this.action = { name, t: 0 }; this.nextIdle = 9 + this.random() * 14; } }
-  lookAt(x, y) { this.pointer = [clamp(x, -1, 1), clamp(y, -1, 1)]; }
+  // Keeps an action going past its end. Only pat: its second and its last look are the same.
+  stay(name) { if (this.action?.name !== name) this.action = { name, t: .7 }; else if (this.action.t > 3.4) this.action.t = .7; }
+  // The mouse moved. A tremble of a pixel or two doesn't count, a real movement has her attention until it has rested for REST seconds.
+  lookAt(x, y) {
+    const { t } = this, far = this.pointer ? Math.hypot(x - this.pointer[0], y - this.pointer[1]) : 0; this.pointer = [x, y]; if (t - this.movedAt > .6) this.travel = 0; this.travel += far;
+    if (far > 0) this.movedAt = t; this.anchor ??= [x, y]; if (Math.hypot(x - this.anchor[0], y - this.anchor[1]) > (this.follows ? .006 : .020)) { this.watch = t + REST; this.anchor = [x, y]; }
+  }
+  get follows() { return !!this.pointer && this.t < this.watch; }
+  // What she looks at. A moving mouse: that, all the time. Otherwise mostly you, sometimes something else.
+  attend(dt) {
+    const { t } = this, r = () => this.random(), on = this.follows, to = (x, y, stay) => { const far = Math.hypot(x - this.spot[0], y - this.spot[1]); this.spot = [clamp(x, -.62, .62), clamp(y, -.34, .30)]; this.nextSpot = t + stay; if (far > .30 && this.blinkT < 0 && r() < .6) this.blinkAt = Math.min(this.blinkAt, t + .03); };      // people blink when they look somewhere else
+    { const w = 5, d = this.keen - (on ? 1 : 0), c = this.keenV + w * d, e = Math.exp(-w * dt); this.keen = (on ? 1 : 0) + (d + c * dt) * e; this.keenV = (this.keenV - w * c * dt) * e; }      // 0 her own life .. 1 all eyes on the mouse
+    if (t < this.led) return;                                 // somebody else says where she looks (tug.js)
+    if (on) { const k = 1 - Math.exp(-dt * 16), soft = (v, m) => m * Math.tanh(v / m), x = soft(this.pointer[0], .64), y = this.pointer[1] < 0 ? soft(this.pointer[1], .36) : soft(this.pointer[1], .31); this.spot = [this.spot[0] + (x - this.spot[0]) * k, this.spot[1] + (y - this.spot[1]) * k]; this.nextIdle = Math.max(this.nextIdle, t + 2.5); this.was = true; return; }
+    if (this.was) { this.was = false; this.travel = 0; this.nextSpot = t + r() * .4; }
+    if (t < this.nextSpot) return;
+    const n = r(), away = Math.hypot(...this.spot) > .12;
+    if (away || n < .55) to((r() - .5) * .05, (r() - .5) * .035, 1.4 + r() * 2.8);                        // you
+    else if (n < .85) to((r() - .5) * .24, (r() - .55) * .14, .5 + r() * 1.1);                             // a small look past you
+    else to((r() < .5 ? -1 : 1) * (.26 + r() * .20), (r() - .6) * .20, .9 + r() * 1.5);                    // something at the side
+  }
   lookAway() { this.pointer = null; }
   nudge(channel, speed) { this.s[channel].v += speed; }   // e.g. swaying when she's dragged
 
@@ -78,31 +110,34 @@ export class Motion {
     const { t, s } = this, goal = {};
     for (const k in s) goal[k] = s[k].rest;
 
-    // Where she looks: your pointer if it's close, otherwise small natural glances.
-    if (t > this.nextSaccade) {
-      this.saccade = [(this.random() - .5) * .5, (this.random() - .5) * .25];
-      this.nextSaccade = t + .7 + this.random() * 2.6;
-    }
-    const [gx, gy] = this.pointer ?? this.saccade;
-    goal.gazeX = gx + (this.pointer ? this.saccade[0] * .08 : 0); goal.gazeY = gy;
-    goal.headYaw = gx * (this.pointer ? .42 : .10) + drift(t, 1) * .035;
-    goal.headPitch = -gy * (this.pointer ? .24 : .05) + drift(t, 4) * .022;
-    goal.headRoll = drift(t, 7) * .030 - gx * .04;
-    goal.sway = drift(t, 11) * .020; goal.lean = gx * .015;
+    // Eyes first, then her head, then her shoulders (moves.js). For something near the eyes do it alone; the further away, the more her head joins in.
+    this.attend(dt);
+    const [ax, ay] = this.spot, part = (.62 + .13 * this.keen) * Math.hypot(ax, ay) / (Math.hypot(ax, ay) + .13), hx = s.turnX.x, hy = s.turnY.x;
+    s.turnX.w = s.turnY.w = TAU * (.95 + .75 * this.keen);      // while she follows it her head comes along sooner
+    goal.aimX = ax; goal.aimY = ay; goal.turnX = ax * part; goal.turnY = ay * part;
+    goal.headYaw = hx + drift(t, 1) * .035 * (1 - .5 * this.keen);
+    goal.headPitch = -hy * .8 + Math.min(.045, Math.abs(s.turnX.v) * .05) + drift(t, 4) * .022;      // a head turns in a shallow arc, not along a ruler
+    goal.headRoll = drift(t, 7) * .030 - hx * .12;
+    goal.lids += clamp(ay * .22, -.09, .05);                                                              // the lids go with the eyes
+    goal.sway = drift(t, 11) * .020; goal.lean = hx * .03;
+
+    for (const k in MOOD) goal[k] += (MOOD[k] - CHANNELS[k][0]) * s.mood.x;
+    if (this.action && !CROSS.includes(this.action.name)) goal.mood = 0;
 
     // Sleepy: heavy lids, drooping head.
     const z = this.sleepiness;
     goal.lids -= z * .72; goal.headPitch += z * .20; goal.headRoll += z * .10;
-    if (z > .5) { goal.gazeX *= 1 - z; goal.gazeY = -.4 * z; }
+    if (z > .5) { goal.aimX *= 1 - z; goal.aimY = -.12 * z; }
 
     // Little things she does when nothing else is going on.
-    if (!this.action && t > this.nextIdle) this.play(z > .4 ? 'yawn' : IDLE[Math.floor(this.random() * IDLE.length)]);
+    if (!this.action && t > this.nextIdle) this.play(this.idleActions[Math.floor(this.random() * this.idleActions.length)]);
     if (this.action) {
       const steps = ACTIONS[this.action.name]; this.action.t += dt;
       const step = steps.findLast(([at]) => at <= this.action.t);
-      Object.assign(goal, step[1]);
+      Object.assign(goal, step[1]); if ('gazeX' in step[1]) goal.free = 0;
       if (step === steps[steps.length - 1]) this.action = null;
     }
+    this.wish?.(goal);
     for (const k in s) { s[k].target = goal[k]; s[k].step(dt); }
 
     // Breathing: in a little faster than out, slower when sleepy.

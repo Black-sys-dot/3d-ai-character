@@ -6,6 +6,8 @@
 /renders/
 # Where she was last put on the screen
 /app/place.json
+# Which of the two modes she was in last
+/app/settings.json
 __pycache__/
 .venv/
 # Cached steps of the build

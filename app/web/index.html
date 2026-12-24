@@ -15,37 +15,52 @@ import { sharpen } from './sharpen.js';
 
 const send = m => window.webkit?.messageHandlers.host.postMessage(JSON.stringify(m));
 addEventListener('error', e => send({ error: String(e.message) })); addEventListener('unhandledrejection', e => send({ error: String(e.reason) }));
-const W = innerWidth, H = innerHeight;
+const asked = new URLSearchParams(location.search), half = asked.get('mode') === 'half', W = innerWidth, H = innerHeight;
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), alpha: true, antialias: true, powerPreference: 'high-performance' });
-const crisp = sharpen(renderer, W, H);
-const scene = new THREE.Scene(), camera = herCamera(W, H), her = await loadHer('her.glb'), motion = new Motion();
-scene.add(her.root);
+// Two modes: her head and shoulders (her.js alone), or down to her hips with arms and hands (half.js). Only the chosen one is loaded.
+let motion, frame, play, carried = () => {}, hold, voice, idle = 0, seen = 0;      // idle, seen: seconds since the mouse moved, for her eyes and for her talking
+const here = () => seen < 240;      // nobody at the desk: she keeps quiet
+if (half) {
+  const { loadHalf } = await import('./half.js'), crisp = sharpen(renderer, W, H, 2), her = await loadHalf(renderer, { sound: true }); motion = her.motion; voice = her.voice; her.here = here; play = name => her.play(name); carried = v => her.carried(v);
+  frame = dt => { her.update(dt); her.body.shadows(); crisp(her.scene, her.camera); }; window.her = hold = her;
+} else {
+  const crisp = sharpen(renderer, W, H), scene = new THREE.Scene(), camera = herCamera(W, H), her = await loadHer('her.glb'), { HeadTug } = await import('./tug.js'), { Voice } = await import('./voice.js'); let tug = null, patted = 0; voice = new Voice({ sound: true }); motion = new Motion({ idle: ['headTilt'], wish: g => { if (tug?.busy || tug?.after < 2.2) tug.face(g); voice.face(g); } }); tug = new HeadTug(motion); play = name => { if (tug.held) return; motion.play(name); const [what, wait] = { greet: ['hi', .5], pat: ['pat', .6], poke: ['poke', .05], annoyed: ['hmph', .75] }[name] ?? []; if (what) voice.say(what, { wait }); }; scene.add(her.root);
+  camera.updateMatrixWorld(true); const at = (x, y) => { const p = new THREE.Vector3(x * 2 - 1, 1 - y * 2, .5).unproject(camera).sub(camera.position); return camera.position.clone().addScaledVector(p, (.10 - camera.position.z) / p.z); }, tall = at(0, 0).y - at(0, 1).y; hold = { tug, grab(x, y) { const p = at(x, y); voice.say('pull', { wait: .12 }); return tug.grab(p.x, p.y); }, pull(dx, dy) { tug.pull(dx * tall, -dy * tall); }, release() { if (tug.held && tug.peak > .3 && tug.since > .5) voice.say('free', { wait: .35, after: true }); tug.release(); }, stroke() { if (motion.action?.name !== 'pat') return false; if (voice.quiet > 6.5) voice.say('pat', { polite: true }); patted = motion.t + 1.3; return true; } }; window.holding = hold;
+  frame = (dt, now) => { if (motion.t < patted && !tug.held) motion.stay('pat'); else if (patted && motion.t >= patted) { patted = 0; if (motion.action?.name === 'pat') motion.action = null; } voice.step(dt); if (voice.now && !motion.follows && !tug.busy) { motion.led = motion.t + .1; motion.spot = [0, 0]; } voice.alone(dt, here() && !tug.busy && !motion.action); const f = voice.lips(motion.update(dt)); tug.step(dt); const on = tug.busy || tug.after < 2.2; her.tug(on ? tug.stretch() : null); her.pose(on ? tug.apply(f) : f, dt, now / 1000); crisp(scene, camera); };
+}
 
-// Mouse position in screen-sized units from her eyes, sent by companion.py (whole desktop) as it moves.
-let idle = 0;
-window.look = (x, y) => { motion.lookAt(x, y); idle = 0; };
+// How many pixels right of and above her eyes the mouse is, sent by companion.py (whole desktop) as it moves. She sees it as if the screen were 1000 pixels away.
+window.look = (x, y) => { if (hold.hang) [x, y] = (([a, b]) => [a, -b])(hold.hang.way(x, -y)); motion.lookAt(Math.atan(x / 1000), Math.atan(y / 1000)); idle = seen = 0; };
+voice.mute(asked.has('quiet')); window.mute = on => voice.mute(on); window.say = name => voice.say(name); window.voice_ = voice;
 
 // A tap annoys her a little; stroking her hair is nicer.
-let stroke = 0, lastX = 0, held = false;
-window.tapped = () => motion.play('poke');
-window.carried = on => { held = on; if (on) motion.nudge('headRoll', .5); };
+let stroke = 0, lastX = 0, lastY = 0, held = false;
+window.grabbed = (x, y) => { held = true; stroke = 0; hold.grab(x, y); }; window.tugged = (x, y) => hold.pull(x, y); window.letgo = () => { held = false; hold.release(); };
+window.dragged = (x, y) => hold.dragged?.(x, y, H); window.play = play; window.tapped = () => play('poke');
+window.carried = (on, speed = 0) => { held = on; carried(on ? speed : 0); if (on && !speed) motion.nudge('headRoll', .5); };
 // Lifted off the bottom of the screen, her cut edge fades out softly.
-window.lifted = on => { document.getElementById('c').style.maskImage = on ? 'linear-gradient(#000 84%, transparent 99%)' : ''; };
+let lifted = false; const edge = () => { const h = hold.hang, on = lifted || h?.busy && !h.on || h?.on && h.since < 1.1; document.getElementById('c').style.maskImage = on ? `linear-gradient(${180 - (h?.a ?? 0) * 180 / Math.PI}deg, #000 ${h?.on ? 78 : 84}%, transparent ${h?.on ? 90 : 99}%)` : ''; }; window.lifted = on => { lifted = on; edge(); };
+// Hanging from the top edge of the screen, or upright again.
+window.hang = (on, now = false) => { if (!hold.hang || hold.hang.on === on) return; hold.flip(on, now); idle = 0; boxes(); };
 addEventListener('pointermove', e => {
-  if (!held && !e.buttons && e.clientY < H * .33) { stroke += Math.abs(e.clientX - lastX); if (stroke > 420) { motion.play('pat'); stroke = 0; } }
-  lastX = e.clientX;
+  const high = (hold.hang ? hold.hang.spot(e.clientX / W, e.clientY / H, W / H)[1] : e.clientY / H), on = !held && !e.buttons && high < .47, far = Math.abs(e.clientX - lastX) + Math.abs(e.clientY - lastY); lastX = e.clientX; lastY = e.clientY;
+  if (on && far > 1 && hold.stroke()) { stroke = 0; return; }      // still patting
+  if (on && high < .33) { stroke += far; if (stroke > 420) { play('pat'); stroke = 0; } }
 });
 
-send({ webgl: true, box: [W * .06, 4, W * .88, H - 4] });
+const box = (l, t, r, b) => { const x = v => (v + 1.30) / 2.63 * W, y = v => (.74 - v) / 1.885 * H; return [x(l), y(t), x(r) - x(l), y(b) - y(t)]; };      // in her units: head, trunk, her right elbow, her left arm
+const boxes = () => send({ webgl: true, box: half ? (hold.hang.on ? [box(-.31, .55, .32, -.15), box(-.48, -.05, .48, -1.145), box(-.80, .85, -.34, -.40), box(.36, .85, .82, -.40)].map(([x, y, w, h]) => { const [a, b] = hold.hang.back(x / W, y / H), [c, d] = hold.hang.back((x + w) / W, (y + h) / H); return [Math.min(a, c) * W, Math.min(b, d) * H, w, h]; }) : [box(-.31, .55, .32, -.15), box(-.48, -.05, .48, -1.145), box(-.66, -.32, -.48, -.90), box(.47, -.35, .74, -1.145)]) : [W * .06, 4, W * .88, H - 4] });      // where she takes the mouse; everywhere else it reaches what is behind her
+boxes();
+if (half) Promise.all([voice.loading, new Promise(r => setTimeout(r, 900))]).then(() => play('greet'));
 let last = 0, frames = 0, since = performance.now(), busy = 0;
 requestAnimationFrame(function tick(now) {
   requestAnimationFrame(tick);
-  if (now - last < (idle > 4 && !motion.action && motion.blinkT < 0 ? 26 : 12)) return;      // full speed while she moves, half when she's calm
+  if (now - last < (!half && idle > 4 && !motion.action && !voice.busy && motion.blinkT < 0 ? 26 : 12)) return;      // full speed while she moves, half when she's calm
   const dt = Math.min((now - last) / 1000, .1), start = performance.now(); last = now; frames++;
-  idle += dt; stroke = Math.max(0, stroke - dt * 120);
+  idle += dt; seen += dt; stroke = Math.max(0, stroke - dt * 120);
   if (idle > 6) motion.lookAway();                          // you stopped moving: she looks around by herself
-  her.pose(motion.update(dt), dt, now / 1000);
-  crisp(scene, camera); busy += performance.now() - start;
-  if (now - since > 1000) { send({ fps: Math.round(frames * 1000 / (now - since)), ms: +(busy / frames).toFixed(1), gaze: +motion.s.gazeX.x.toFixed(2) }); frames = 0; busy = 0; since = now; }
+  if (hold.hang?.busy) edge();
+  frame(dt, now); busy += performance.now() - start;
+  if (now - since > 1000) { send({ fps: Math.round(frames * 1000 / (now - since)), ms: +(busy / frames).toFixed(1), gaze: +motion.s.aimX.x.toFixed(2) }); frames = 0; busy = 0; since = now; }
 });
 </script>

@@ -1,0 +1,24 @@
+<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;background:#3b4252}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "./vendor/build/three.module.js", "three/addons/": "./vendor/" } }</script>
+<canvas id="c"></canvas>
+<script type="module">
+// Test pictures of the half-body mode. shots = JSON list of { pose, head, view: [turn, tilt], at: [x, y, z], high, frames, from, steps }
+import * as THREE from 'three'; import { loadHer } from './her.js'; import { loadBody, relaxed } from './body.js'; import { sharpen } from './sharpen.js';
+const send = m => window.webkit?.messageHandlers.host.postMessage(JSON.stringify(m)); addEventListener('unhandledrejection', e => send({ error: String(e.reason?.stack || e.reason) })); addEventListener('error', e => send({ error: e.message }));
+const warn = console.error; console.error = (...a) => { send({ error: a.join(' ').slice(0, 1500) }); warn(...a); };
+const params = new URLSearchParams(location.search), size = +params.get('size') || 700, r = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: false, preserveDrawingBuffer: true }), shots = await (await fetch(params.get('shots'))).json();
+const draw = sharpen(r, Math.round(size * .8), size, 2), scene = new THREE.Scene(), neck = await new THREE.TextureLoader().loadAsync('neck.webp'); neck.colorSpace = THREE.SRGBColorSpace; neck.anisotropy = 8;
+const body = await loadBody(r, { neck }), withHead = shots.some(s => s.head !== false), her = withHead ? await loadHer('her.glb', { half: true }) : null, stand = new THREE.Group(), top = new THREE.Group(); scene.add(body.root); if (her) { scene.add(top); top.matrixAutoUpdate = false; top.add(her.root); }
+const mix = (o = {}) => { const p = relaxed(); for (const k in o) if (k === 'B') { Object.assign(p.L, o.B); Object.assign(p.R, o.B); } else if (k === 'L' || k === 'R') Object.assign(p[k], o[k]); else p[k] = o[k]; return p; }, out = [], face = { headYaw: 0, headPitch: 0, headRoll: 0, gazeX: 0, gazeY: 0, lids: .72, smile: 0, breath: 0 };
+const blend = (a, b, t) => { const o = {}; for (const k in a) o[k] = typeof a[k] === 'object' ? blend(a[k], b[k], t) : a[k] + (b[k] - a[k]) * t; return o; };
+const step = (p, h) => { body.pose(p, 1 / 60, { yaw: .3 * Math.tanh(h.headYaw / .3), pitch: .17 * Math.tanh(h.headPitch / .17), roll: .14 * Math.tanh(h.headRoll / .14), breath: h.breath }); if (her) { her.pose(h, 1 / 60, 0); body.chest(top.matrix); top.matrixWorldNeedsUpdate = true; } };
+let ms = 0, count = 0;
+for (const s of shots) {
+  const goal = mix(s.pose), h = { ...face, ...s.face }, [turn, tilt] = (s.view ?? [0, 0]).map(v => v * Math.PI / 180), at = new THREE.Vector3(...(s.at ?? [.0138, -.45, 0])), D = 7, cam = new THREE.PerspectiveCamera(2 * Math.atan((s.high ?? 1.9) / 2 / D) * 180 / Math.PI, .8, .5, 20);
+  cam.position.set(at.x + D * Math.sin(turn) * Math.cos(tilt), at.y + D * Math.sin(tilt), at.z + D * Math.cos(turn) * Math.cos(tilt)); cam.lookAt(at); if (her) her.root.visible = s.head !== false;
+  if (!s.keep) body.restart(); const t = performance.now(), n = s.frames ?? 90;
+  if (s.from) { const a = mix(s.from); for (let k = 0; k < 60; k++) step(a, h); for (let k = 0; k < n; k++) { const x = Math.min(1, (k + 1) / (s.steps ?? n)); step(blend(a, goal, x * x * (3 - 2 * x)), h); } } else for (let k = 0; k < n; k++) step(goal, h);
+  ms += performance.now() - t; count += n + (s.from ? 60 : 0); body.shadows(); draw(scene, cam); out.push(c.toDataURL('image/png'));
+}
+send({ sheet: out, cloth_ms: +(ms / count).toFixed(2) });
+</script>

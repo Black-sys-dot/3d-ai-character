@@ -1,0 +1,1 @@
+import pickle,json,sys; b=pickle.load(open('build/skin-body.pickle','rb')); json.dump(dict(names=b['names'],joints={k:dict(at=list(h),end=list(t),parent=p) for k,(h,t,p) in b['joints'].items()}),open(sys.argv[1],'w'))
