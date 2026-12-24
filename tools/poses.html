@@ -1,0 +1,16 @@
+<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;background:#b9b9c0}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "./vendor/build/three.module.js", "three/addons/": "./vendor/" } }</script>
+<canvas id="c" width="1500" height="1000"></canvas>
+<script type="module">
+// Contact sheet of live poses: ahead, look left + right, up, half blink, closed + smile
+import * as THREE from 'three'; import { loadHer, herCamera } from './her.js';
+const r = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setScissorTest(true);
+const her = await loadHer('m.glb'), scene = new THREE.Scene(); scene.add(her.root);
+const rest = { headYaw: 0, headPitch: 0, headRoll: 0, gazeX: 0, gazeY: 0, lids: .72, smile: 0, breath: 0 };
+[{}, { gazeX: -1, headYaw: -.28 }, { gazeX: 1, headYaw: .28 }, { gazeX: .5, gazeY: 1, headPitch: -.12 }, { lids: .32, gazeX: -.6 }, { lids: 0, smile: 1, headRoll: .1 }].forEach((p, i) => {
+  const x = i % 3 * 500, y = 500 - (i / 3 | 0) * 500, cam = herCamera(500, 500);
+  for (let k = 0; k < 120; k++) her.pose({ ...rest, ...p }, 1 / 60, k / 60);
+  r.setViewport(x, y, 500, 500); r.setScissor(x, y, 500, 500); r.render(scene, cam);
+});
+window.done = true;
+</script>

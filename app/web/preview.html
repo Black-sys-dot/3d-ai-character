@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>preview</title>
+<style>body { margin: 0; background: linear-gradient(#d8d6db, #bfbcc4); overflow: hidden } canvas { display: block }</style>
+<script type="importmap">{ "imports": { "three": "./vendor/build/three.module.js", "three/addons/": "./vendor/" } }</script>
+<canvas id="c" width="1600" height="900"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { makeRenderer, makeScene, loadCharacter } from './character.js';
+import { EXPRESSIONS } from './face.js';
+
+// Panels: x, y, w, h from the top left; camera yaw/pitch in degrees around a target height; height of view in units.
+const body = { at: 2.06, view: 4.55 }, head = { at: 3.36, view: 1.75 };
+const SHOTS = {
+  sheet: [
+    { box: [0, 0, 560, 900], ...head, at: 3.20, view: 2.15 },
+    { box: [560, 0, 260, 900], ...body }, { box: [820, 0, 260, 900], ...body, yaw: 90 }, { box: [1080, 0, 260, 900], ...body, yaw: 180 },
+    { box: [1340, 0, 260, 300], ...head, face: 'smile', yaw: 14 }, { box: [1340, 300, 260, 300], ...head, face: 'annoyed', yaw: -14 },
+    { box: [1340, 600, 260, 300], ...head, face: 'sleepy', yaw: 8 },
+  ],
+  face: [{ box: [0, 0, 800, 900], ...head, at: 3.34, view: 1.42 }, { box: [800, 0, 800, 900], ...head, at: 3.28, view: 1.6, yaw: -32, pitch: -6 }],
+  detail: [{ box: [0, 0, 800, 900], at: 2.55, view: 1.5 }, { box: [800, 0, 800, 900], at: 2.7, view: 2.4, yaw: -50, pitch: 8 }],
+};
+const renderer = makeRenderer(document.getElementById('c'));
+renderer.setScissorTest(true);
+const scene = makeScene(renderer), her = await loadCharacter();
+scene.add(her.model);
+for (const { box: [x, y, w, h], at, view, yaw = 0, pitch = 0, face = 'rest' } of SHOTS[new URLSearchParams(location.search).get('shot')]) {
+  her.setFace(EXPRESSIONS[face]);
+  const cam = new THREE.PerspectiveCamera(20, w / h, .1, 60), d = view / 2 / Math.tan(Math.PI / 18);
+  const a = yaw * Math.PI / 180, b = pitch * Math.PI / 180;
+  cam.position.set(Math.sin(a) * Math.cos(b) * d, at + Math.sin(b) * d, Math.cos(a) * Math.cos(b) * d); cam.lookAt(0, at, 0);
+  renderer.setViewport(x, 900 - y - h, w, h); renderer.setScissor(x, 900 - y - h, w, h);
+  renderer.render(scene, cam);
+}
+window.done = true;
+</script>

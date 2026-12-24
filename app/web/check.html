@@ -1,0 +1,52 @@
+<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;background:#3b4252}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "./vendor/build/three.module.js", "three/addons/": "./vendor/" } }</script>
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three'; import { loadHer, herCamera } from './her.js'; import { sharpen } from './sharpen.js';
+const send = m => window.webkit?.messageHandlers.host.postMessage(JSON.stringify(m)); addEventListener('unhandledrejection', e => send({ error: String(e.reason) }));
+const q = new URLSearchParams(location.search), size = +q.get('size') || 700, r = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: false, preserveDrawingBuffer: true });
+const her = await loadHer(q.get('model') || 'her.glb'), scene = new THREE.Scene(); scene.add(her.root); if (q.get('hide')) her.root.traverse(o => { if (o.isMesh && new RegExp(q.get('hide')).test(o.material.name)) o.visible = false; });
+const rest = { headYaw: 0, headPitch: 0, headRoll: 0, gazeX: 0, gazeY: 0, lids: .72, smile: 0, breath: 0 }, draw = sharpen(r, size, size, 2), out = [];
+if (q.get('scan') === 'speed') {                   // milliseconds per finished picture, in motion
+  const gl = r.getContext(), px = new Uint8Array(4), cam = herCamera(size, size), frame = k => { her.pose({ ...rest, headYaw: .4 * Math.sin(k / 9) }, 1 / 60, k / 60); draw(scene, cam); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+  for (let k = 0; k < 40; k++) frame(k);
+  const t = performance.now(); for (let k = 0; k < 300; k++) frame(k);
+  const info = gl.getExtension('WEBGL_debug_renderer_info'); send({ ms_per_frame: ((performance.now() - t) / 300).toFixed(2), triangles: r.info.render.triangles, card: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '?' });
+} else if (/^(still|bare)$/.test(q.get('scan'))) {            // eyes open, nothing moving. still: without the painted face, for tools/skin.py; bare: with it, for tools/lids.py
+  her.paint(q.get('scan') === 'bare');
+  her.pose({ ...rest, lids: .78 }, 1 / 60, 0); draw(scene, herCamera(size, size)); send({ sheet: [c.toDataURL('image/png')], box: [0, 0, 10, 10] });
+} else if (q.get('scan')?.startsWith('[')) {      // any poses, as JSON
+  for (const p of JSON.parse(q.get('scan'))) { her.root.rotation.y = Math.PI + (p.view ?? 0) * Math.PI / 180; for (let k = 0; k < (p.frames ?? 120); k++) her.pose({ ...rest, ...p }, 1 / 60, 0); draw(scene, herCamera(size, size)); out.push(c.toDataURL('image/png')); }
+  send({ sheet: out, box: [0, 0, 10, 10] });
+} else if (q.get('scan')?.startsWith('play:')) {   // a reaction as it really plays, one picture every .2 s: play:poke
+  const { Motion } = await import('./motion.js'), m = new Motion({ random: () => .5 }); for (let k = 0; k < 60; k++) her.pose(m.update(1 / 60), 1 / 60, m.t);
+  m.play(q.get('scan').slice(5)); for (let i = 0; i < 16; i++) { draw(scene, herCamera(size, size)); out.push(c.toDataURL('image/png')); for (let k = 0; k < 12; k++) her.pose(m.update(1 / 60), 1 / 60, m.t); }
+  send({ sheet: out, box: [0, 0, 10, 10] });
+} else if (q.get('scan') === 'blink') {            // a blink in stages, then shut eyes with the head turned
+  for (const p of [{}, { lids: .54 }, { lids: .36 }, { lids: .18 }, { lids: .07 }, { lids: 0 }, { lids: 0, headYaw: -.5 }, { lids: 0, headYaw: .5 }, { lids: 0, smile: 1 }]) {
+    for (let k = 0; k < 120; k++) her.pose({ ...rest, ...p }, 1 / 60, 0);
+    draw(scene, herCamera(size, size)); out.push(c.toDataURL('image/png'));
+  }
+  send({ sheet: out, box: [0, 0, 10, 10] });
+} else if (q.get('scan')) {                               // all the way round, then from above and below: scan=yaw,pitch;yaw,pitch;...
+  const turn = new THREE.Group(); scene.add(turn); turn.add(her.root);
+  for (let k = 0; k < 120; k++) her.pose(rest, 1 / 60, 0);
+  for (const [yaw, pitch] of q.get('scan').split(';').map(v => v.split(',').map(Number))) {
+    her.root.rotation.y = Math.PI + yaw * Math.PI / 180; turn.rotation.x = pitch * Math.PI / 180;
+    draw(scene, herCamera(size, size)); out.push(c.toDataURL('image/png'));
+  }
+  send({ sheet: out, box: [0, 0, 10, 10] });
+} else {
+for (const p of [{}, { gazeX: -1, headYaw: -.5 }, { gazeX: 1, headYaw: .5 }, { gazeX: -.6, headYaw: -.2, headPitch: .12 }, { gazeX: .6, headYaw: .2, headPitch: -.15 }, { lids: 0, smile: 1, headRoll: .12 }]) {
+  for (let k = 0; k < 120; k++) her.pose({ ...rest, ...p }, 1 / 60, k / 60);
+  draw(scene, herCamera(size, size)); out.push(c.toDataURL('image/png'));
+}
+for (const steps of [6, 14]) {                     // caught in the middle of a quick turn
+  for (let k = 0; k < 120; k++) her.pose({ ...rest, headYaw: -.5, gazeX: -1 }, 1 / 60, 0);
+  for (let k = 0; k < steps; k++) her.pose({ ...rest, headYaw: -.5 + (k + 1) / 14, gazeX: 1 }, 1 / 60, 0);
+  draw(scene, herCamera(size, size)); out.push(c.toDataURL('image/png'));
+}
+for (const deg of [60, -60, 120, 180]) { her.pose(rest, 1 / 60, 0); her.root.rotation.y = Math.PI + deg * Math.PI / 180; draw(scene, herCamera(size, size)); out.push(c.toDataURL('image/png')); }
+send({ sheet: out, box: [0, 0, 10, 10] });
+}
+</script>

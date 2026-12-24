@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>companion</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+<canvas id="c"></canvas>
+<script type="importmap">{ "imports": { "three": "./vendor/build/three.module.js", "three/addons/": "./vendor/" } }</script>
+<script type="module">
+import * as THREE from 'three';
+import { Motion } from './motion.js';
+import { herCamera, loadHer } from './her.js';
+import { sharpen } from './sharpen.js';
+
+const send = m => window.webkit?.messageHandlers.host.postMessage(JSON.stringify(m));
+addEventListener('error', e => send({ error: String(e.message) })); addEventListener('unhandledrejection', e => send({ error: String(e.reason) }));
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), alpha: true, antialias: true, powerPreference: 'high-performance' });
+const crisp = sharpen(renderer, W, H);
+const scene = new THREE.Scene(), camera = herCamera(W, H), her = await loadHer('her.glb'), motion = new Motion();
+scene.add(her.root);
+
+// Mouse position in screen-sized units from her eyes, sent by companion.py (whole desktop) as it moves.
+let idle = 0;
+window.look = (x, y) => { motion.lookAt(x, y); idle = 0; };
+
+// A tap annoys her a little; stroking her hair is nicer.
+let stroke = 0, lastX = 0, held = false;
+window.tapped = () => motion.play('poke');
+window.carried = on => { held = on; if (on) motion.nudge('headRoll', .5); };
+// Lifted off the bottom of the screen, her cut edge fades out softly.
+window.lifted = on => { document.getElementById('c').style.maskImage = on ? 'linear-gradient(#000 84%, transparent 99%)' : ''; };
+addEventListener('pointermove', e => {
+  if (!held && !e.buttons && e.clientY < H * .33) { stroke += Math.abs(e.clientX - lastX); if (stroke > 420) { motion.play('pat'); stroke = 0; } }
+  lastX = e.clientX;
+});
+
+send({ webgl: true, box: [W * .06, 4, W * .88, H - 4] });
+let last = 0, frames = 0, since = performance.now(), busy = 0;
+requestAnimationFrame(function tick(now) {
+  requestAnimationFrame(tick);
+  if (now - last < (idle > 4 && !motion.action && motion.blinkT < 0 ? 26 : 12)) return;      // full speed while she moves, half when she's calm
+  const dt = Math.min((now - last) / 1000, .1), start = performance.now(); last = now; frames++;
+  idle += dt; stroke = Math.max(0, stroke - dt * 120);
+  if (idle > 6) motion.lookAway();                          // you stopped moving: she looks around by herself
+  her.pose(motion.update(dt), dt, now / 1000);
+  crisp(scene, camera); busy += performance.now() - start;
+  if (now - since > 1000) { send({ fps: Math.round(frames * 1000 / (now - since)), ms: +(busy / frames).toFixed(1), gaze: +motion.s.gazeX.x.toFixed(2) }); frames = 0; busy = 0; since = now; }
+});
+</script>

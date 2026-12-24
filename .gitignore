@@ -1,0 +1,12 @@
+# Old test versions and test pictures stay on disk only; the finished version and the original generated files are kept.
+/models/*
+!/models/raw/
+!/models/fine-7.glb
+!/models/fine-7-poses.png
+/renders/
+# Where she was last put on the screen
+/app/place.json
+__pycache__/
+.venv/
+# Cached steps of the build
+/build/
