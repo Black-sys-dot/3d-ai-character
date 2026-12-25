@@ -280,7 +280,7 @@ The painted layers depend on each other, so make them in this order: photograph 
 - Tried without success: freeing vertex data after upload in `body.js` saves no measurable memory (673 against 670 MB) and broke the patting hand. The memory is many small things.
 
 ## Her voice and lips
-- Voice: ElevenLabs "Auri Cute" (`1jR8l3dNgd4OQs6kxgaF`, `eleven_v4`), chosen by the user. Lines are recorded, not made live. Several lines per take with `[long pause]` between them: one mood per take, cheap (1,000 credits for 43 lines), easy to cut at the silence.
+- Voice: ElevenLabs "Auri Cute" (`1jR8l3dNgd4OQs6kxgaF`, `eleven_v4`), chosen by the user. Lines are recorded, not made live. Several lines per take with `[long pause]` between them: one mood per take, cheap (1,000 credits for 42 lines), easy to cut at the silence.
 - Chain: `voice/lines.py` (words, take, times) → `modal run tools/voice/listen.py` (when each letter is spoken, about a cent; also what a listener hears, the only way to check words without ears) → `python3 tools/voice/cut.py` (cut, loudness, lip curves) → `app/web/voice/`. A new word needs its sounds in `SAY`.
 - Lips are three things: how open, how round, and shut for m/b/p. Loudness alone looks like a puppet. **Judge the opening at her real size**: what looks right close up is 2 pixels on the desktop; it had to be doubled.
 - Lips follow the clock of the sound (`ctx.currentTime`), never their own. `tools/test/talk.py` records what really comes out and compares: 20-60 ms ahead of the sound is right.

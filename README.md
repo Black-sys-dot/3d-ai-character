@@ -11,7 +11,7 @@ A 3D character who lives on your Linux desktop. She follows the mouse with her e
 - **Pat her head** by stroking it with the mouse. **Click her** to poke her.
 - **Hold her for a second** and pull: her cheek, arm, braid or top gives way and swings back.
 - **Drag her** to carry her. Drop her at the top edge of the screen and she hangs upside down.
-- **Talks:** 43 recorded lines, with lips and face that follow the words. Now and then she says something by herself.
+- **Talks:** 42 recorded lines, with lips and face that follow the words. Now and then she says something by herself.
 - **Right-click** for the menu: her moves, mute, and two sizes (head and shoulders, or down to her hips).
 
 ## Run her
