@@ -2,7 +2,7 @@
 
 A 3D character who lives on your Linux desktop. She follows the mouse with her eyes and head, talks, and reacts when you pat, poke, grab or carry her.
 
-![She waves, sulks with folded arms, gets her head patted, and hangs upside down from the top of the screen](docs/her.webp)
+![She waves hi, gets her head patted, flips upside down and swings back](docs/her.avif)
 
 ## What she does
 
@@ -13,6 +13,8 @@ A 3D character who lives on your Linux desktop. She follows the mouse with her e
 - **Drag her** to carry her. Drop her at the top edge of the screen and she hangs upside down.
 - **Talks:** 42 recorded lines, with lips and face that follow the words. Now and then she says something by herself.
 - **Right-click** for the menu: her moves, mute, and two sizes (head and shoulders, or down to her hips).
+
+![She waves, sulks with folded arms, gets her head patted, and hangs upside down from the top of the screen](docs/her.webp)
 
 ## Run her
 
